@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SpeakEasy — Type to Talk</title>
+<style>
+  :root{
+    --bg:#12141a; --panel:#1c1f28; --panel2:#232734;
+    --ink:#f2f3f7; --dim:#9aa0b0; --accent:#4cc2ff;
+    --green:#5fbf77; --line:#2c3140; --radius:18px;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    margin:0;background:var(--bg);color:var(--ink);
+    font-family:ui-rounded,"SF Pro Rounded","Segoe UI",system-ui,sans-serif;
+    display:flex;flex-direction:column;overflow:hidden;
+  }
+
+  /* ---------- Typing area ---------- */
+  #talk{flex-shrink:0;padding:14px 14px 8px;display:flex;flex-direction:column;gap:8px}
+  #text{
+    width:100%;min-height:110px;resize:none;
+    font:inherit;font-size:1.7rem;line-height:1.35;font-weight:600;
+    padding:16px 18px;border-radius:var(--radius);
+    background:var(--panel);color:var(--ink);border:2px solid var(--line);
+  }
+  #text:focus{outline:none;border-color:var(--accent)}
+  #text.speaking{border-color:var(--green)}
+
+  /* ---------- Prediction bar ---------- */
+  #predict{display:flex;gap:8px;min-height:48px}
+  #predict button{
+    flex:1;border:2px solid var(--line);background:var(--panel2);color:var(--ink);
+    font:inherit;font-weight:700;font-size:1.1rem;border-radius:12px;
+    padding:10px 6px;cursor:pointer;white-space:nowrap;overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  #predict button:active{background:var(--accent);color:#0c1116}
+  #predict:empty{display:none}
+
+  .row{display:flex;gap:10px}
+  .btn{
+    border:0;border-radius:14px;font:inherit;font-weight:800;cursor:pointer;
+    padding:14px 18px;font-size:1.1rem;color:#0c1116;
+  }
+  .btn:active{transform:scale(.97)}
+  #speakBtn{background:var(--accent);flex:2.5;font-size:1.25rem}
+  #stopBtn{background:#e07070;flex:1}
+  #clearBtn{background:#3a4152;color:var(--ink);flex:1}
+  #saveBtn{background:var(--green);flex:1}
+
+  /* ---------- Tabs ---------- */
+  nav{display:flex;gap:6px;padding:4px 14px;flex-shrink:0}
+  nav button{
+    border:2px solid transparent;background:var(--panel);color:var(--dim);
+    font:inherit;font-weight:700;padding:8px 16px;border-radius:999px;
+    cursor:pointer;font-size:.95rem;
+  }
+  nav button[aria-selected="true"]{
+    background:var(--panel2);color:var(--ink);border-color:var(--accent);
+  }
+
+  /* ---------- Lists ---------- */
+  main{flex:1;overflow-y:auto;padding:10px 14px 20px}
+  .list{display:none;flex-direction:column;gap:8px;max-width:760px;margin:0 auto}
+  .item{
+    display:flex;align-items:center;gap:6px;background:var(--panel);
+    border:2px solid var(--line);border-radius:14px;padding:6px 6px 6px 16px;
+  }
+  .item .txt{
+    flex:1;font-size:1.15rem;font-weight:600;cursor:pointer;padding:8px 0;
+    text-align:left;background:none;border:0;color:var(--ink);font-family:inherit;
+  }
+  .item .mini{
+    border:0;border-radius:10px;background:var(--panel2);color:var(--dim);
+    font-size:1.05rem;padding:10px 12px;cursor:pointer;
+  }
+  .item .mini:hover{color:var(--ink)}
+  .empty{color:var(--dim);text-align:center;padding:40px 20px;font-size:1.05rem}
+
+  /* ---------- Settings ---------- */
+  #settings{display:none;max-width:640px;margin:0 auto;flex-direction:column;gap:16px;
+    background:var(--panel);border-radius:var(--radius);padding:20px}
+  #settings label{display:flex;flex-direction:column;gap:6px;font-weight:700}
+  #settings select,#settings input[type=range]{
+    font:inherit;padding:10px;border-radius:12px;border:2px solid var(--line);
+    background:var(--panel2);color:var(--ink);width:100%;
+  }
+  .switch{flex-direction:row!important;align-items:center;justify-content:space-between}
+  .switch input{width:24px;height:24px;accent-color:var(--accent)}
+  .hint{color:var(--dim);font-size:.85rem;font-weight:400}
+  #wipe{border:2px solid #e07070;background:none;color:#e07070;font:inherit;
+    font-weight:700;padding:12px;border-radius:12px;cursor:pointer}
+
+  :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+  @media (max-width:520px){
+    #text{font-size:1.4rem;min-height:96px}
+    .btn{padding:12px 10px}
+    #predict button:nth-child(n+4){display:none} /* 3 suggestions on phones */
+  }
+  @media (prefers-reduced-motion:reduce){*{transition:none!important;transform:none!important}}
+</style>
+</head>
+<body>
+
+<section id="talk">
+  <textarea id="text" placeholder="Type here, then press Enter to speak…"
+    autofocus autocomplete="off" spellcheck="true"></textarea>
+  <div id="predict" aria-label="Word suggestions"></div>
+  <div class="row">
+    <button class="btn" id="speakBtn">🔊 Speak</button>
+    <button class="btn" id="stopBtn">⏹ Stop</button>
+    <button class="btn" id="saveBtn" title="Save as quick phrase">★ Save</button>
+    <button class="btn" id="clearBtn">✕</button>
+  </div>
+</section>
+
+<nav id="tabs" role="tablist"></nav>
+
+<main>
+  <div class="list" id="phrases" style="display:flex"></div>
+  <div class="list" id="history"></div>
+  <div id="settings">
+    <label>Voice
+      <select id="voiceSel"></select>
+      <span class="hint">Web Speech API — on Linux/Android this is typically the open-source eSpeak NG engine. ☁️ = needs internet.</span>
+    </label>
+    <label>Speed <span class="hint" id="rateVal">1.0×</span>
+      <input type="range" id="rate" min="0.5" max="1.6" step="0.1" value="1">
+    </label>
+    <label>Pitch <span class="hint" id="pitchVal">1.0</span>
+      <input type="range" id="pitch" min="0.5" max="1.5" step="0.1" value="1">
+    </label>
+    <label class="switch">Enter key speaks (Shift+Enter = new line)
+      <input type="checkbox" id="enterSpeaks" checked>
+    </label>
+    <label class="switch">Clear text after speaking
+      <input type="checkbox" id="autoClear">
+    </label>
+    <label class="switch">Word prediction
+      <input type="checkbox" id="predictOn" checked>
+    </label>
+    <label class="switch">Larger text
+      <input type="checkbox" id="bigText">
+    </label>
+    <button id="wipe">Erase learned words, history &amp; phrases</button>
+    <span class="hint">Everything is stored only in this browser (localStorage). Nothing leaves your device.</span>
+  </div>
+</main>
+
+<script>
+/* ================= Persistent state ================= */
+const KEY='speakeasy-v1';
+const DEFAULTS={
+  rate:1, pitch:1, voiceURI:null,
+  enterSpeaks:true, autoClear:false, predictOn:true, bigText:false,
+  phrases:[
+    "Hello!","Yes","No","Please wait, I'm typing",
+    "Thank you","Can you help me?","I need a minute",
+    "I'm hungry","I'm thirsty","I need the bathroom",
+    "I don't understand","Please repeat that","Goodbye, see you later"
+  ],
+  history:[],
+  learned:{},   // word  -> count   (unigrams the user actually uses)
+  bigrams:{}    // "prev next" -> count (next-word prediction)
+};
+let S;
+try{ S = Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem(KEY)||'{}')); }
+catch(e){ S = {...DEFAULTS}; }
+let saveTimer;
+function persist(){
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(()=>{
+    try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){}
+  },300);
+}
+
+/* ================= Base dictionary =================
+   ~300 common words, roughly frequency-ordered. Learned words outrank these. */
+const BASE=("the be to of and a in that have I it for not on with he as you do at this but his by from they we say her she or an will my one all would there their what so up out if about who get which go me when make can like time no just him know take people into year your good some could them see other than then now look only come its over think also back after use two how our work first well way even new want because any these give day most us is are was were been has had did said says get got going gone come came went make made take took see saw seen know knew think thought feel felt find found tell told ask asked need needed want wanted try tried call called put let mean keep begin seem help talk turn start show hear play run move live believe hold bring happen write sit stand lose pay meet include continue set learn change lead understand watch follow stop create speak read allow add spend grow open walk win offer remember love consider appear buy wait serve die send expect build stay fall cut reach kill remain thanks thank please sorry hello goodbye morning night today tomorrow yesterday here there where why yes okay maybe really very much more less big small hot cold water food drink eat hungry thirsty tired happy sad bathroom home school doctor family friend mom dad name phone help minute hour week month house room door car money question answer problem right wrong left down again always never sometimes together alone something nothing everything someone everyone myself yourself little long great own old high different large next early young important few public bad same able soon still around too can't don't won't I'm I'll it's that's what's let's").split(" ");
+const BASE_RANK={}; BASE.forEach((w,i)=>BASE_RANK[w.toLowerCase()]=BASE.length-i);
+
+/* ================= Prediction ================= */
+const textEl=document.getElementById('text');
+const predEl=document.getElementById('predict');
+
+function learn(sentence){
+  const words=sentence.toLowerCase().match(/[a-z']+/g)||[];
+  words.forEach((w,i)=>{
+    if(w.length>1) S.learned[w]=(S.learned[w]||0)+1;
+    if(i>0) S.bigrams[words[i-1]+' '+w]=(S.bigrams[words[i-1]+' '+w]||0)+1;
+  });
+  // keep the models from bloating forever
+  const trim=(obj,max)=>{
+    const k=Object.keys(obj);
+    if(k.length>max) k.sort((a,b)=>obj[a]-obj[b]).slice(0,k.length-max).forEach(x=>delete obj[x]);
+  };
+  trim(S.learned,800); trim(S.bigrams,2000);
+  persist();
+}
+
+function score(word){
+  return (S.learned[word]||0)*1000 + (BASE_RANK[word]||0);
+}
+
+function suggestions(){
+  const upToCaret=textEl.value.slice(0,textEl.selectionStart);
+  const m=upToCaret.match(/([a-zA-Z']+)$/);
+  const partial=m?m[1].toLowerCase():'';
+  const before=upToCaret.slice(0,upToCaret.length-partial.length);
+  const prevM=before.match(/([a-zA-Z']+)[^a-zA-Z']*$/);
+  const prev=prevM?prevM[1].toLowerCase():null;
+
+  const pool=new Set([...Object.keys(S.learned),...BASE.map(w=>w.toLowerCase())]);
+  let cands=[];
+
+  if(partial){
+    // complete the word being typed
+    cands=[...pool].filter(w=>w.startsWith(partial)&&w!==partial)
+                   .sort((a,b)=>score(b)-score(a));
+  }else if(prev){
+    // predict the next word from learned bigrams
+    cands=Object.keys(S.bigrams)
+      .filter(k=>k.startsWith(prev+' '))
+      .sort((a,b)=>S.bigrams[b]-S.bigrams[a])
+      .map(k=>k.split(' ')[1]);
+    if(cands.length<5){
+      // pad with frequent starters
+      const pad=["I","the","you","to","and","a","is","it","that","not"]
+        .filter(w=>!cands.includes(w.toLowerCase()));
+      cands=cands.concat(pad);
+    }
+  }else{
+    cands=["I","Can","Please","Hello","The"];
+  }
+  return {partial, list:[...new Set(cands)].slice(0,5)};
+}
+
+function renderPredict(){
+  if(!S.predictOn){predEl.innerHTML='';return;}
+  const {partial,list}=suggestions();
+  predEl.innerHTML='';
+  list.forEach(w=>{
+    const b=document.createElement('button');
+    b.textContent=w;
+    b.onmousedown=e=>e.preventDefault(); // keep textarea focus
+    b.onclick=()=>acceptWord(w,partial);
+    predEl.appendChild(b);
+  });
+}
+
+function acceptWord(word,partial){
+  const pos=textEl.selectionStart;
+  const before=textEl.value.slice(0,pos-partial.length);
+  const after=textEl.value.slice(pos);
+  const cap = partial && partial[0]===partial[0].toUpperCase()
+    ? word[0].toUpperCase()+word.slice(1) : word;
+  textEl.value=before+cap+' '+after;
+  const np=(before+cap+' ').length;
+  textEl.setSelectionRange(np,np);
+  textEl.focus();
+  renderPredict();
+}
+textEl.addEventListener('input',renderPredict);
+textEl.addEventListener('click',renderPredict);
+
+/* ================= Speech ================= */
+const synth=window.speechSynthesis;
+let voices=[];
+function loadVoices(){
+  voices=synth.getVoices();
+  const sel=document.getElementById('voiceSel');
+  sel.innerHTML='';
+  const en=voices.filter(v=>v.lang.startsWith('en'));
+  (en.length?en:voices).forEach(v=>{
+    const o=document.createElement('option');
+    o.value=v.voiceURI;
+    o.textContent=`${v.name} (${v.lang})${v.localService?'':' ☁️'}`;
+    sel.appendChild(o);
+  });
+  if(S.voiceURI && [...sel.options].some(o=>o.value===S.voiceURI)) sel.value=S.voiceURI;
+  else S.voiceURI=sel.value;
+}
+synth.onvoiceschanged=loadVoices;
+
+function say(text,fromList=false){
+  text=(text||'').trim();
+  if(!text)return;
+  synth.cancel();
+  const u=new SpeechSynthesisUtterance(text);
+  const v=voices.find(v=>v.voiceURI===S.voiceURI);
+  if(v)u.voice=v;
+  u.rate=S.rate;u.pitch=S.pitch;
+  u.onstart=()=>textEl.classList.add('speaking');
+  u.onend=()=>textEl.classList.remove('speaking');
+  synth.speak(u);
+  if(!fromList){
+    S.history=[text,...S.history.filter(h=>h!==text)].slice(0,30);
+    learn(text);
+    renderHistory();
+    persist();
+  }
+}
+
+/* ================= Buttons ================= */
+document.getElementById('speakBtn').onclick=()=>{
+  say(textEl.value);
+  if(S.autoClear)textEl.value='';
+  textEl.focus();renderPredict();
+};
+document.getElementById('stopBtn').onclick=()=>synth.cancel();
+document.getElementById('clearBtn').onclick=()=>{textEl.value='';textEl.focus();renderPredict();};
+document.getElementById('saveBtn').onclick=()=>{
+  const v=textEl.value.trim();
+  if(v&&!S.phrases.includes(v)){S.phrases.unshift(v);renderPhrases();persist();}
+  textEl.focus();
+};
+textEl.addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&S.enterSpeaks&&!e.shiftKey){
+    e.preventDefault();
+    say(textEl.value);
+    if(S.autoClear){textEl.value='';renderPredict();}
+  }
+  if(e.key==='Tab'&&S.predictOn&&predEl.firstChild){
+    e.preventDefault();
+    predEl.firstChild.click();
+  }
+});
+
+/* ================= Tabs ================= */
+const TABS=['★ Phrases','🕗 History','⚙️ Settings'];
+const panels={'★ Phrases':'phrases','🕗 History':'history','⚙️ Settings':'settings'};
+let active=TABS[0];
+const tabsEl=document.getElementById('tabs');
+function renderTabs(){
+  tabsEl.innerHTML='';
+  TABS.forEach(name=>{
+    const b=document.createElement('button');
+    b.textContent=name;b.setAttribute('role','tab');
+    b.setAttribute('aria-selected',name===active);
+    b.onclick=()=>{
+      active=name;renderTabs();
+      Object.entries(panels).forEach(([k,id])=>{
+        document.getElementById(id).style.display=k===active?'flex':'none';
+      });
+    };
+    tabsEl.appendChild(b);
+  });
+}
+
+/* ================= Lists ================= */
+function makeItem(text,{onDelete}={}){
+  const d=document.createElement('div');d.className='item';
+  const t=document.createElement('button');t.className='txt';
+  t.textContent=text;t.title='Tap to speak';
+  t.onclick=()=>say(text,true);
+  d.appendChild(t);
+  const edit=document.createElement('button');edit.className='mini';
+  edit.textContent='✎';edit.title='Put in text box';
+  edit.onclick=()=>{textEl.value=text;textEl.focus();renderPredict();};
+  d.appendChild(edit);
+  if(onDelete){
+    const x=document.createElement('button');x.className='mini';
+    x.textContent='🗑';x.title='Delete';x.onclick=onDelete;
+    d.appendChild(x);
+  }
+  return d;
+}
+function renderPhrases(){
+  const el=document.getElementById('phrases');el.innerHTML='';
+  if(!S.phrases.length){el.innerHTML='<div class="empty">No saved phrases. Type something and hit ★ Save.</div>';return;}
+  S.phrases.forEach((p,i)=>el.appendChild(makeItem(p,{onDelete:()=>{S.phrases.splice(i,1);renderPhrases();persist();}})));
+}
+function renderHistory(){
+  const el=document.getElementById('history');el.innerHTML='';
+  if(!S.history.length){el.innerHTML='<div class="empty">Everything you speak shows up here for one-tap replay.</div>';return;}
+  S.history.forEach(h=>el.appendChild(makeItem(h)));
+}
+
+/* ================= Settings ================= */
+function bindSwitch(id,key,extra){
+  const el=document.getElementById(id);
+  el.checked=S[key];
+  el.onchange=e=>{S[key]=e.target.checked;persist();if(extra)extra();};
+}
+document.getElementById('voiceSel').onchange=e=>{S.voiceURI=e.target.value;persist();};
+const rateEl=document.getElementById('rate'),pitchEl=document.getElementById('pitch');
+rateEl.value=S.rate;pitchEl.value=S.pitch;
+document.getElementById('rateVal').textContent=S.rate.toFixed(1)+'×';
+document.getElementById('pitchVal').textContent=S.pitch.toFixed(1);
+rateEl.oninput=e=>{S.rate=+e.target.value;document.getElementById('rateVal').textContent=S.rate.toFixed(1)+'×';persist();};
+pitchEl.oninput=e=>{S.pitch=+e.target.value;document.getElementById('pitchVal').textContent=S.pitch.toFixed(1);persist();};
+bindSwitch('enterSpeaks','enterSpeaks');
+bindSwitch('autoClear','autoClear');
+bindSwitch('predictOn','predictOn',renderPredict);
+bindSwitch('bigText','bigText',()=>{textEl.style.fontSize=S.bigText?'2.2rem':'';});
+if(S.bigText)textEl.style.fontSize='2.2rem';
+document.getElementById('wipe').onclick=()=>{
+  if(confirm('Erase learned words, history and saved phrases?')){
+    S.learned={};S.bigrams={};S.history=[];S.phrases=[...DEFAULTS.phrases];
+    persist();renderPhrases();renderHistory();renderPredict();
+  }
+};
+
+renderTabs();renderPhrases();renderHistory();loadVoices();renderPredict();
+</script>
+</body>
+</html>
