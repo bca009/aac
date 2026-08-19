@@ -94,6 +94,21 @@
   #wipe{border:2px solid #e07070;background:none;color:#e07070;font:inherit;
     font-weight:700;padding:12px;border-radius:12px;cursor:pointer}
 
+  /* ---------- Backup / unsupported notice ---------- */
+  #noSpeech{
+    display:none;margin:0 14px;background:#40252b;border:2px solid #e07070;
+    color:#ffd9dd;border-radius:12px;padding:12px 14px;flex-shrink:0;
+    font-weight:600;font-size:.95rem;line-height:1.4;
+  }
+  .backup{display:flex;gap:10px}
+  .backup button{
+    flex:1;border:2px solid var(--line);background:var(--panel2);color:var(--ink);
+    font:inherit;font-weight:700;padding:12px;border-radius:12px;cursor:pointer;
+  }
+  .backup button:hover{border-color:var(--accent)}
+  .btn:disabled,select:disabled,input:disabled{opacity:.45;cursor:not-allowed}
+  .btn:disabled:active{transform:none}
+
   :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   @media (max-width:520px){
     #text{font-size:1.4rem;min-height:96px}
@@ -104,6 +119,10 @@
 </style>
 </head>
 <body>
+
+<p id="noSpeech" role="alert">⚠️ This browser can’t speak text aloud — it has no
+  text-to-speech support. You can still type, save phrases and show the screen,
+  but nothing will be read out. Chrome, Edge and Safari all support speech.</p>
 
 <section id="talk">
   <textarea id="text" placeholder="Type here, then press Enter to speak…"
@@ -147,6 +166,14 @@
     <label class="switch">Larger text
       <input type="checkbox" id="bigText">
     </label>
+    <div class="backup">
+      <button id="exportBtn" type="button">⬇ Export backup</button>
+      <button id="importBtn" type="button">⬆ Restore backup</button>
+    </div>
+    <input type="file" id="importFile" accept="application/json,.json" hidden>
+    <span class="hint">A backup file holds your phrases, history, learned words and
+      settings. Keep one somewhere safe — clearing your browser data erases
+      everything otherwise.</span>
     <button id="wipe">Erase learned words, history &amp; phrases</button>
     <span class="hint">Everything is stored only in this browser (localStorage). Nothing leaves your device.</span>
   </div>
@@ -269,11 +296,17 @@ textEl.addEventListener('input',renderPredict);
 textEl.addEventListener('click',renderPredict);
 
 /* ================= Speech ================= */
-const synth=window.speechSynthesis;
+/* Not every browser or webview ships the Web Speech API. Detect it before
+   touching it: assigning synth.onvoiceschanged when speechSynthesis is absent
+   threw here and aborted the rest of the script, taking the phrase lists,
+   tabs and buttons down with it. */
+const SPEECH_OK='speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
+const synth=SPEECH_OK?window.speechSynthesis:null;
 let voices=[];
 function loadVoices(){
-  voices=synth.getVoices();
   const sel=document.getElementById('voiceSel');
+  if(!SPEECH_OK){sel.innerHTML='<option>No voices available</option>';return;}
+  voices=synth.getVoices();
   sel.innerHTML='';
   const en=voices.filter(v=>v.lang.startsWith('en'));
   (en.length?en:voices).forEach(v=>{
@@ -285,11 +318,16 @@ function loadVoices(){
   if(S.voiceURI && [...sel.options].some(o=>o.value===S.voiceURI)) sel.value=S.voiceURI;
   else S.voiceURI=sel.value;
 }
-synth.onvoiceschanged=loadVoices;
+if(SPEECH_OK)synth.onvoiceschanged=loadVoices;
+if(!SPEECH_OK){
+  document.getElementById('noSpeech').style.display='block';
+  ['speakBtn','stopBtn','voiceSel','rate','pitch']
+    .forEach(id=>{document.getElementById(id).disabled=true;});
+}
 
 function say(text,fromList=false){
   text=(text||'').trim();
-  if(!text)return;
+  if(!text||!SPEECH_OK)return;   // the banner already explains the silence
   synth.cancel();
   const u=new SpeechSynthesisUtterance(text);
   const v=voices.find(v=>v.voiceURI===S.voiceURI);
@@ -312,7 +350,7 @@ document.getElementById('speakBtn').onclick=()=>{
   if(S.autoClear)textEl.value='';
   textEl.focus();renderPredict();
 };
-document.getElementById('stopBtn').onclick=()=>synth.cancel();
+document.getElementById('stopBtn').onclick=()=>{if(SPEECH_OK)synth.cancel();};
 document.getElementById('clearBtn').onclick=()=>{textEl.value='';textEl.focus();renderPredict();};
 document.getElementById('saveBtn').onclick=()=>{
   const v=textEl.value.trim();
@@ -400,23 +438,68 @@ function renderHistory(){
 }
 
 /* ================= Settings ================= */
-function bindSwitch(id,key,extra){
-  const el=document.getElementById(id);
-  el.checked=S[key];
-  el.onchange=e=>{S[key]=e.target.checked;persist();if(extra)extra();};
-}
-document.getElementById('voiceSel').onchange=e=>{S.voiceURI=e.target.value;persist();};
+/* Handlers are bound once; applySettings() pushes S back into the controls and
+   is re-run after a restore, when every value may have changed at once. */
 const rateEl=document.getElementById('rate'),pitchEl=document.getElementById('pitch');
-rateEl.value=S.rate;pitchEl.value=S.pitch;
-document.getElementById('rateVal').textContent=S.rate.toFixed(1)+'×';
-document.getElementById('pitchVal').textContent=S.pitch.toFixed(1);
-rateEl.oninput=e=>{S.rate=+e.target.value;document.getElementById('rateVal').textContent=S.rate.toFixed(1)+'×';persist();};
-pitchEl.oninput=e=>{S.pitch=+e.target.value;document.getElementById('pitchVal').textContent=S.pitch.toFixed(1);persist();};
-bindSwitch('enterSpeaks','enterSpeaks');
-bindSwitch('autoClear','autoClear');
-bindSwitch('predictOn','predictOn',renderPredict);
-bindSwitch('bigText','bigText',()=>{textEl.style.fontSize=S.bigText?'2.2rem':'';});
-if(S.bigText)textEl.style.fontSize='2.2rem';
+const rateValEl=document.getElementById('rateVal'),pitchValEl=document.getElementById('pitchVal');
+function applyBigText(){textEl.style.fontSize=S.bigText?'2.2rem':'';}
+const SWITCHES=[
+  ['enterSpeaks','enterSpeaks'],
+  ['autoClear','autoClear'],
+  ['predictOn','predictOn',renderPredict],
+  ['bigText','bigText',applyBigText]
+];
+SWITCHES.forEach(([id,key,extra])=>{
+  document.getElementById(id).onchange=e=>{S[key]=e.target.checked;persist();if(extra)extra();};
+});
+document.getElementById('voiceSel').onchange=e=>{S.voiceURI=e.target.value;persist();};
+rateEl.oninput=e=>{S.rate=+e.target.value;rateValEl.textContent=S.rate.toFixed(1)+'×';persist();};
+pitchEl.oninput=e=>{S.pitch=+e.target.value;pitchValEl.textContent=S.pitch.toFixed(1);persist();};
+function applySettings(){
+  SWITCHES.forEach(([id,key])=>{document.getElementById(id).checked=!!S[key];});
+  // a hand-edited backup can hand back strings, so coerce before toFixed
+  S.rate=+S.rate||DEFAULTS.rate; S.pitch=+S.pitch||DEFAULTS.pitch;
+  rateEl.value=S.rate;pitchEl.value=S.pitch;
+  rateValEl.textContent=S.rate.toFixed(1)+'×';
+  pitchValEl.textContent=S.pitch.toFixed(1);
+  applyBigText();
+}
+
+/* ---------- Backup ----------
+   localStorage is one "clear browsing data" away from gone, and for a daily
+   communication aid the saved phrases are the part nobody can afford to lose. */
+document.getElementById('exportBtn').onclick=()=>{
+  const blob=new Blob([JSON.stringify(S,null,2)],{type:'application/json'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='speakeasy-backup-'+new Date().toISOString().slice(0,10)+'.json';
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+};
+const importFile=document.getElementById('importFile');
+document.getElementById('importBtn').onclick=()=>importFile.click();
+importFile.onchange=e=>{
+  const f=e.target.files[0];
+  e.target.value='';               // so the same file can be picked again
+  if(!f)return;
+  const r=new FileReader();
+  r.onerror=()=>alert("Couldn't read that file.");
+  r.onload=()=>{
+    let data;
+    try{ data=JSON.parse(r.result); }
+    catch(err){ alert("That file isn't valid JSON, so it can't be a backup."); return; }
+    if(!data||typeof data!=='object'||!Array.isArray(data.phrases)){
+      alert("That doesn't look like a SpeakEasy backup."); return;
+    }
+    if(!confirm('Replace your current phrases, history, learned words and settings with this backup?'))return;
+    S=Object.assign({},DEFAULTS,data);
+    persist();
+    applySettings();loadVoices();renderPhrases();renderHistory();renderPredict();
+    alert('Backup restored.');
+  };
+  r.readAsText(f);
+};
+
 document.getElementById('wipe').onclick=()=>{
   if(confirm('Erase learned words, history and saved phrases?')){
     S.learned={};S.bigrams={};S.history=[];S.phrases=[...DEFAULTS.phrases];
@@ -424,7 +507,7 @@ document.getElementById('wipe').onclick=()=>{
   }
 };
 
-selectTab(0);renderPhrases();renderHistory();loadVoices();renderPredict();
+selectTab(0);applySettings();renderPhrases();renderHistory();loadVoices();renderPredict();
 </script>
 </body>
 </html>
