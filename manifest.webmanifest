@@ -1,8 +1,8 @@
 {
-  "name": "SpeakEasy — August GPT",
+  "name": "SpeakEasy AAC",
   "short_name": "SpeakEasy",
   "description": "Local-first type-to-talk AAC with saved phrases and adaptive prediction.",
-  "start_url": "./august-gpt.html",
+  "start_url": "./speakeasy.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#12141a",
