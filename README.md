@@ -9,7 +9,7 @@ The project uses plain HTML, CSS and JavaScript, with no framework, account requ
 | File | Purpose |
 | --- | --- |
 | [type-to-talk.html](type-to-talk.html) | Original type-to-speech build, with saved phrases, word prediction and keyboard navigation. |
-| [august-gpt.html](august-gpt.html) | Experimental build with expanded prediction, phrase organization, backup/restore and offline installation groundwork. |
+| [speakeasy.html](speakeasy.html) | Experimental build (formerly August GPT) with expanded prediction, phrase organization, backup/restore and offline installation groundwork. |
 
 ## Experimental build features
 
@@ -32,7 +32,7 @@ For testing the experimental service worker, serve the repository on localhost:
 python3 -m http.server 8000
 ```
 
-Then open http://localhost:8000/august-gpt.html. Use HTTPS for deployment. Browser support and installation behavior vary; the experimental app is not yet fully validated across platforms.
+Then open http://localhost:8000/speakeasy.html. Use HTTPS for deployment. Browser support and installation behavior vary; the experimental app is not yet fully validated across platforms.
 
 ## Privacy and reliability
 
