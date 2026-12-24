@@ -1,8 +1,8 @@
-# August GPT branch
+# SpeakEasy AAC experimental build
 
 This branch is an experimental, low-risk evolution of SpeakEasy. The existing `type-to-talk.html` remains untouched so the known-good AAC build is always available.
 
-## Implemented in `august-gpt.html`
+## Implemented in `speakeasy.html`
 
 - Installable/offline PWA groundwork with a manifest and service worker.
 - JSON export/import for phrases, history, learned vocabulary, prediction data, and settings.
