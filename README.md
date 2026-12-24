@@ -9,7 +9,7 @@ The project uses plain HTML, CSS and JavaScript, with no framework, account requ
 | File | Purpose |
 | --- | --- |
 | [type-to-talk.html](type-to-talk.html) | Original type-to-speech build, with saved phrases, word prediction and keyboard navigation. |
-| [speakeasy.html](speakeasy.html) | Experimental build (formerly August GPT) with expanded prediction, phrase organization, backup/restore and offline installation groundwork. |
+| [speakeasy.html](speakeasy.html) | Experimental build with expanded prediction, phrase organization, backup/restore and offline installation groundwork. |
 
 ## Experimental build features
 
@@ -20,7 +20,7 @@ The project uses plain HTML, CSS and JavaScript, with no framework, account requ
 - ARIA tab relationships, roving tabindex and keyboard navigation.
 - Web app manifest, icon and service worker for offline/installable-app groundwork.
 
-See [AUGUST-GPT.md](AUGUST-GPT.md) for the roadmap.
+See [ROADMAP.md](ROADMAP.md) for the roadmap.
 
 ## Getting started
 
