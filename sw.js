@@ -1,7 +1,7 @@
 // Cache only the files needed to launch SpeakEasy. A directory index is optional.
 const PREFIX = 'speakeasy-august-gpt-';
-const CACHE = PREFIX + encodeURIComponent(self.registration.scope) + '-v2';
-const ASSETS = ['./august-gpt.html', './manifest.webmanifest', './icon.svg']
+const CACHE = PREFIX + encodeURIComponent(self.registration.scope) + '-v3';
+const ASSETS = ['./august-gpt.html', './speakeasy.html', './manifest.webmanifest', './icon.svg']
   .map(path => new URL(path, self.registration.scope).href);
 
 self.addEventListener('install', event => {
