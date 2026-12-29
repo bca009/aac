@@ -1,4 +1,19 @@
-# SpeakEasy AAC
+# SpeakEasy AAC 3.0 Beta 1
+
+Open [speakeasy.html](speakeasy.html) in a browser after downloading the branch. The three local features work without a server or API key. The beta uses separate browser storage. To bring over existing phrases, export a backup from v2 and import it in the beta. Import replaces beta data.
+
+* Type **can you get** for up to three whole-message suggestions. Tap to replace the entire draft. Review it before pressing Speak or Enter.
+* Type **nd wr** for “I need some water.” Edit shortcuts in Settings, one code = message per line.
+* Speak “Please open the window.” Then try **please op** or **potw**. The sentence list ranks recent speech and saved phrases by recency, pins and use. Turn personal suggestions off in Settings to hide those sources from the sentence list. Word prediction and history are separate controls.
+
+## Optional AI preview on a computer
+
+With Node.js 22 or newer, supply OPENAI_API_KEY through your local environment and run `node beta-server.mjs` from the project folder. Keep secrets out of the HTML, backups and repository. Open http://127.0.0.1:8787/speakeasy.html on that same computer. Enable Ask AI in Settings each session. Only tapping Ask AI submits your current draft (up to 500 characters) to OpenAI for completion. The server requests store=false. API usage can incur charges. The 100-request limit resets on server restart and is not a dollar cap. Stop the server with Ctrl+C.
+
+This single-user preview has no authentication. Keep it on loopback. It cannot serve an iPad from another device. Local suggestions remain usable if AI is unavailable. Test logic with `node beta-test.mjs` (simulated controls and responses). Verify speech, layout and touch behavior on your target device before relying on this beta.
+
+## Original project overview
+
 
 SpeakEasy is a lightweight, browser-based augmentative and alternative communication (AAC) application for people who communicate by typing. Its goal is to make everyday communication more accessible, affordable and independent, including for people with limited motor control.
 
