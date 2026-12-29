@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#12141a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>SpeakEasy AAC 2.0 Beta 1</title>
+<title>SpeakEasy AAC 3.0 Beta 1</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
@@ -30,11 +30,20 @@
   .settings-row{display:flex;gap:10px;flex-wrap:wrap}.settings-row button{flex:1;min-width:150px;border:2px solid var(--line);background:var(--panel2);color:var(--ink);font-weight:750;padding:12px;border-radius:12px;cursor:pointer}#wipe{border-color:var(--red)!important;color:var(--red)!important;background:none!important}
   #status{position:fixed;left:50%;bottom:calc(16px + var(--safe-bottom));transform:translateX(-50%);max-width:min(90vw,600px);background:#0c1116;color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:9px 14px;opacity:0;pointer-events:none;transition:opacity .18s;z-index:20;text-align:center}#status.show{opacity:1}:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   @media(max-width:600px){#text{font-size:1.42rem;min-height:96px}.btn{padding:12px 9px;font-size:.96rem}.row{gap:6px}#predict button:nth-child(n+4){display:none}.category{display:none}.item{padding-left:10px}}@media(prefers-reduced-motion:reduce){*{transition:none!important;transform:none!important}}
+  #sentences{display:flex;gap:8px;max-height:108px;overflow:auto}
+  #sentences:empty,#askAI[hidden]{display:none}
+  #sentences button,#askAI,#shortcuts{font:inherit;background:var(--panel2);color:var(--ink);border:2px solid var(--accent);border-radius:12px;padding:10px;min-height:50px}
+  #sentences button{flex:1;min-width:0;overflow-wrap:anywhere;text-align:left;font-weight:650;cursor:pointer}
+  #shortcuts{width:100%;display:block;margin-top:8px}
+  @media(max-width:600px){#sentences{flex-direction:column}#sentences button{flex:none}}
+  @media(max-height:540px){body{overflow:auto}#text{min-height:62px;height:68px}}
 </style>
 </head>
 <body>
 <section id="talk" aria-label="Type to talk">
   <textarea id="text" placeholder="Type here, then press Enter to speak…" autofocus autocomplete="off" spellcheck="true" aria-label="Message to speak"></textarea>
+  <div id="sentences" role="group" aria-label="Replace draft with a suggestion"></div>
+  <button id="askAI" hidden>Ask AI</button>
   <div id="predict" aria-label="Word suggestions"></div>
   <div class="row">
     <button class="btn" id="speakBtn">🔊 Speak</button><button class="btn" id="stopBtn">⏹ Stop</button><button class="btn" id="saveBtn" title="Save as quick phrase">★ Save</button><button class="btn" id="undoBtn" title="Restore last cleared text" disabled>↶</button><button class="btn" id="clearBtn" title="Clear text">✕</button>
@@ -50,12 +59,19 @@
     <label>Pitch <span class="hint" id="pitchVal">1.0</span><input type="range" id="pitch" min="0.5" max="1.5" step="0.1" value="1"></label>
     <label class="switch">Enter key speaks (Shift+Enter = new line)<input type="checkbox" id="enterSpeaks" checked></label>
     <label class="switch">Clear text after speaking<input type="checkbox" id="autoClear"></label>
+    <label class="switch">Sentence suggestions &amp; shortcuts<input type="checkbox" id="complete"></label>
+    <label class="switch">Suggest my saved phrases &amp; recent speech<input type="checkbox" id="personal"></label>
+    <label>Shortcuts · one per line (code = message)
+      <textarea id="shortcuts" rows="5" spellcheck="false"></textarea></label>
+    <span class="hint">Try “nd wr” or type the initials of a saved phrase. Tap a suggestion to replace your draft, then Speak.</span>
+    <label class="switch">Show Ask AI on the local server<input type="checkbox" id="cloud"></label>
+    <span class="hint">Requires the optional server at 127.0.0.1:8787. Only tapping Ask AI sends your current draft to OpenAI and uses API credits.</span>
     <label class="switch">Word prediction<input type="checkbox" id="predictOn" checked></label>
     <label class="switch">Larger text<input type="checkbox" id="bigText"></label>
-    <div><strong>Backup &amp; restore</strong><div class="hint">Export phrases, history, learned words, prediction data and settings to a JSON backup.</div></div>
+    <div><strong>Backup &amp; restore</strong><div class="hint">Export shortcuts, phrases, history, learned words, prediction data and settings to a JSON backup.</div></div>
     <div class="settings-row"><button id="exportBtn">⬇ Export backup</button><button id="importBtn">⬆ Import backup</button><input id="importFile" type="file" accept="application/json,.json" hidden></div>
-    <div class="settings-row"><button id="wipe">Erase learned words, history &amp; phrases</button></div>
-    <strong>SpeakEasy AAC 2.0 Beta 1</strong>
+    <div class="settings-row"><button id="wipe">Erase shortcuts, learned words, history &amp; phrases</button></div>
+    <strong>SpeakEasy AAC 3.0 Beta 1</strong>
     <span class="hint">Export a backup before testing this beta.</span>
     <span class="hint">SpeakEasy stores its data in this browser using localStorage. The app itself has no analytics, account system, or cloud sync.</span>
   </section>
@@ -63,7 +79,7 @@
 <div id="status" role="status" aria-live="polite"></div>
 <script>
 'use strict';
-const KEY='speakeasy-v2-august-gpt';
+const KEY='speakeasy-beta-v3';
 const CATEGORIES=['All','General','Care','Food','Medical','Tech','Emergency','Custom'];
 const DEFAULT_PHRASES=[
   ['Hello!','General',true],['Yes','General',true],['No','General',true],['Please wait, I\'m typing','General',true],
@@ -73,9 +89,14 @@ const DEFAULT_PHRASES=[
   ['I need help now','Emergency',true],['Please call emergency services','Emergency',true],
   ['Please move my wheelchair','Care',false],['Please check my device','Tech',false]
 ].map(([text,category,pinned])=>({text,category,pinned,useCount:0}));
-const DEFAULTS={rate:1,pitch:1,voiceURI:null,enterSpeaks:true,autoClear:false,predictOn:true,bigText:false,selectedCategory:'All',phrases:DEFAULT_PHRASES,history:[],learned:{},bigrams:{},trigrams:{},lastCleared:''};
+const DEFAULTS={complete:true,personal:true,cloud:false,shortcuts:`nd wr = I need some water.
+bk hrt = My back hurts.
+mv me lft = Can you move me to the left?
+gmd = Good morning, darling.`,rate:1,pitch:1,voiceURI:null,enterSpeaks:true,autoClear:false,predictOn:true,bigText:false,selectedCategory:'All',phrases:DEFAULT_PHRASES,history:[],learned:{},bigrams:{},trigrams:{},lastCleared:''};
 function clone(x){return JSON.parse(JSON.stringify(x));}
-function normalizeState(raw={}){const out=Object.assign(clone(DEFAULTS),raw||{});out.phrases=(Array.isArray(out.phrases)?out.phrases:[]).map(p=>{if(typeof p==='string')return {text:p,category:'Custom',pinned:false,useCount:0};return {text:String(p.text||'').trim(),category:CATEGORIES.includes(p.category)?p.category:'Custom',pinned:!!p.pinned,useCount:Number.isFinite(+p.useCount)?+p.useCount:0};}).filter(p=>p.text);out.history=Array.isArray(out.history)?out.history.filter(x=>typeof x==='string').slice(0,50):[];out.learned=out.learned&&typeof out.learned==='object'?out.learned:{};out.bigrams=out.bigrams&&typeof out.bigrams==='object'?out.bigrams:{};out.trigrams=out.trigrams&&typeof out.trigrams==='object'?out.trigrams:{};if(!CATEGORIES.includes(out.selectedCategory))out.selectedCategory='All';return out;}
+function normalizeState(raw={}){const out=Object.assign(clone(DEFAULTS),raw||{});out.phrases=(Array.isArray(out.phrases)?out.phrases:[]).map(p=>{if(typeof p==='string')return {text:p,category:'Custom',pinned:false,useCount:0};return {text:String(p.text||'').trim(),category:CATEGORIES.includes(p.category)?p.category:'Custom',pinned:!!p.pinned,useCount:Number.isFinite(+p.useCount)?+p.useCount:0};}).filter(p=>p.text);out.history=Array.isArray(out.history)?out.history.filter(x=>typeof x==='string').slice(0,50):[];out.learned=out.learned&&typeof out.learned==='object'?out.learned:{};out.bigrams=out.bigrams&&typeof out.bigrams==='object'?out.bigrams:{};out.trigrams=out.trigrams&&typeof out.trigrams==='object'?out.trigrams:{};if(!CATEGORIES.includes(out.selectedCategory))out.selectedCategory='All';out.cloud=false;
+if(typeof out.shortcuts!=='string')out.shortcuts=DEFAULTS.shortcuts;
+return out;}
 let S;try{S=normalizeState(JSON.parse(localStorage.getItem(KEY)||'{}'));}catch(e){S=clone(DEFAULTS);}let saveTimer,statusTimer;
 function persist(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){showStatus('Could not save locally');}},180);}
 function showStatus(msg){const el=document.getElementById('status');el.textContent=msg;el.classList.add('show');clearTimeout(statusTimer);statusTimer=setTimeout(()=>el.classList.remove('show'),1700);}
@@ -87,7 +108,89 @@ function learn(sentence){const w=wordsOf(sentence);w.forEach((word,i)=>{if(word.
 function score(word){return (S.learned[word]||0)*1200+(BASE_RANK[word]||0);}function phraseWords(){const set=new Set();S.phrases.forEach(p=>wordsOf(p.text).forEach(w=>set.add(w)));return set;}
 function continuationScore(prev2,prev1){const scored=new Map();if(prev2&&prev1){Object.entries(S.trigrams).forEach(([k,n])=>{const parts=k.split(' ');if(parts[0]===prev2&&parts[1]===prev1)scored.set(parts[2],(scored.get(parts[2])||0)+n*5000);});}if(prev1){Object.entries(S.bigrams).forEach(([k,n])=>{const [a,b]=k.split(' ');if(a===prev1)scored.set(b,(scored.get(b)||0)+n*1200);});}S.phrases.forEach(p=>{const w=wordsOf(p.text);for(let i=1;i<w.length;i++){if(w[i-1]===prev1)scored.set(w[i],(scored.get(w[i])||0)+80+(p.pinned?40:0)+p.useCount*8);if(i>1&&w[i-2]===prev2&&w[i-1]===prev1)scored.set(w[i],(scored.get(w[i])||0)+240+(p.pinned?80:0)+p.useCount*12);}});return [...scored.entries()].sort((a,b)=>b[1]-a[1]).map(([w])=>w);}
 function suggestions(){const up=textEl.value.slice(0,textEl.selectionStart),m=up.match(/([a-zA-Z']+)$/),partial=m?m[1].toLowerCase():'',before=up.slice(0,up.length-partial.length),prior=wordsOf(before),prev1=prior.at(-1)||null,prev2=prior.at(-2)||null;const pool=new Set([...Object.keys(S.learned),...BASE.map(w=>w.toLowerCase()),...phraseWords()]);let cands=[];if(partial){cands=[...pool].filter(w=>w.startsWith(partial)&&w!==partial).sort((a,b)=>score(b)-score(a));}else if(prev1){cands=continuationScore(prev2,prev1);const pad=['I','the','you','to','and','a','is','it','that','please'].map(x=>x.toLowerCase());cands=cands.concat(pad.filter(w=>!cands.includes(w)));}else{const starters=new Map();S.phrases.forEach(p=>{const w=wordsOf(p.text)[0];if(w)starters.set(w,(starters.get(w)||0)+(p.pinned?20:5)+p.useCount);});cands=[...starters.entries()].sort((a,b)=>b[1]-a[1]).map(([w])=>w).concat(['i','can','please','hello','the']);}return {partial,list:[...new Set(cands)].slice(0,5)};}
-function renderPredict(){if(!S.predictOn){predEl.innerHTML='';return;}const {partial,list}=suggestions();predEl.innerHTML='';list.forEach(w=>{const b=document.createElement('button');b.textContent=w;b.onmousedown=e=>e.preventDefault();b.onclick=()=>acceptWord(w,partial);predEl.appendChild(b);});}
+const byId=id=>document.getElementById(id);
+const simple=s=>s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+const starters=['Can you get me some water?', 'Can you get my phone?', 'Can you get my charger?',
+  'I need some water.', 'Please give me a minute.', 'Could you reposition me?',
+  'My back hurts.', 'Can you move me to the left?', 'Can you move me to the right?'];
+function shortcuts(){
+  const pairs=new Map();
+  for(const line of S.shortcuts.split('\n')){
+    const i=line.indexOf('=');
+    if(i<1) continue;
+    const code=simple(line.slice(0,i)), phrase=line.slice(i+1).trim();
+    if(code && phrase) pairs.set(code,phrase);
+  }
+  return pairs;
+}
+function rankSentences(draft){
+  const q=simple(draft), scores=new Map();
+  if(!q || draft.includes('\n')) return [];
+  function add(phrase,weight,exact=false){
+    const key=simple(phrase);
+    if(!key || key===q) return;
+    const initials=key.split(' ').map(w=>w[0]).join('');
+    const match=exact?1000:key.startsWith(q)?100:
+      q.length>=2 && initials.startsWith(q)?90:0;
+    if(!match) return;
+    const score=match+weight;
+    if(!scores.has(key)||scores.get(key).score<score) scores.set(key,{phrase,score});
+  }
+  const expansion=shortcuts().get(q);
+  if(expansion) add(expansion,0,true);
+  starters.forEach(p=>add(p,0));
+  if(S.personal){
+    S.phrases.forEach(p=>add(p.text,10+(p.pinned?10:0)+Math.min(25,p.useCount)));
+    S.history.forEach((p,i)=>add(p,40-i/2));
+  }
+  return [...scores.values()].sort((a,b)=>b.score-a.score).slice(0,3).map(x=>x.phrase);
+}
+let pending;
+function showChoices(choices,draft){
+  const row=byId('sentences');
+  row.replaceChildren();
+  for(const phrase of choices){
+    const b=document.createElement('button');
+    b.textContent=phrase;
+    b.onmousedown=e=>e.preventDefault();
+    b.onclick=()=>{
+      if(textEl.value!==draft) return;
+      textEl.value=phrase;
+      textEl.focus();
+      textEl.setSelectionRange(phrase.length,phrase.length);
+      renderPredict();
+    };
+    row.append(b);
+  }
+}
+function refreshAssist(){
+  pending?.abort();
+  const draft=textEl.value;
+  showChoices(S.complete?rankSentences(draft):[],draft);
+  byId('askAI').hidden=!S.cloud || !draft.trim() || location.origin!=='http://127.0.0.1:8787';
+}
+byId('shortcuts').oninput=e=>{S.shortcuts=e.target.value;persist();refreshAssist();};
+byId('askAI').onclick=async()=>{
+  const draft=textEl.value, task=new AbortController();
+  pending=task;
+  const b=byId('askAI');
+  b.disabled=true;
+  b.textContent='Thinking…';
+  try{
+    const r=await fetch('/suggest',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({draft}),signal:task.signal});
+    if(!r.ok) throw Error();
+    const choices=await r.json();
+    if(!task.signal.aborted && draft===textEl.value) showChoices(choices,draft);
+  }catch{
+    if(!task.signal.aborted) showStatus('AI unavailable. Local suggestions still work.');
+  }finally{
+    b.disabled=false;
+    b.textContent='Ask AI';
+  }
+};
+
+function renderPredict(){refreshAssist();if(!S.predictOn){predEl.innerHTML='';return;}const {partial,list}=suggestions();predEl.innerHTML='';list.forEach(w=>{const b=document.createElement('button');b.textContent=w;b.onmousedown=e=>e.preventDefault();b.onclick=()=>acceptWord(w,partial);predEl.appendChild(b);});}
 function acceptWord(word,partial){const pos=textEl.selectionStart,before=textEl.value.slice(0,pos-partial.length),after=textEl.value.slice(pos),cap=partial&&partial[0]===partial[0].toUpperCase()?word[0].toUpperCase()+word.slice(1):word;textEl.value=before+cap+' '+after;const np=(before+cap+' ').length;textEl.setSelectionRange(np,np);textEl.focus();renderPredict();}
 textEl.addEventListener('input',renderPredict);textEl.addEventListener('click',renderPredict);
 const synth=window.speechSynthesis;let voices=[];
@@ -103,16 +206,19 @@ const TABS=[{id:'tab-phrases',label:'★ Phrases',panel:'phrases'},{id:'tab-hist
 function selectTab(i){TABS.forEach((t,j)=>{const on=j===i;tabBtns[j].setAttribute('aria-selected',on);tabBtns[j].tabIndex=on?0:-1;document.getElementById(t.panel).style.display=on?'flex':'none';});}
 function cycleCategory(p){const list=CATEGORIES.slice(1);p.category=list[(list.indexOf(p.category)+1)%list.length];persist();renderPhrases();showStatus(`Category: ${p.category}`);}
 function renderCategories(){const bar=document.getElementById('categoryBar');bar.innerHTML='';CATEGORIES.forEach(c=>{const b=document.createElement('button');b.className='chip';b.textContent=c;b.setAttribute('aria-pressed',String(S.selectedCategory===c));b.onclick=()=>{S.selectedCategory=c;persist();renderCategories();renderPhrases();};bar.appendChild(b);});}
-function renderPhrases(){const el=document.getElementById('phraseList');el.innerHTML='';let entries=S.phrases.map((p,i)=>({p,i}));if(S.selectedCategory!=='All')entries=entries.filter(x=>x.p.category===S.selectedCategory);entries.sort((a,b)=>(+b.p.pinned-+a.p.pinned)||(b.p.useCount-a.p.useCount)||(a.i-b.i));if(!entries.length){el.innerHTML='<div class="empty">No phrases in this category yet.</div>';return;}entries.forEach(({p,i})=>{const d=document.createElement('div');d.className='item'+(p.pinned?' pinned':'');const speak=document.createElement('button');speak.className='txt';speak.textContent=p.text;speak.title='Tap to speak';speak.onclick=()=>say(p.text,{track:true,phraseIndex:i});d.appendChild(speak);const cat=document.createElement('button');cat.className='mini category';cat.textContent=p.category;cat.title='Change category';cat.onclick=()=>cycleCategory(p);d.appendChild(cat);const pin=document.createElement('button');pin.className='mini';pin.textContent=p.pinned?'★':'☆';pin.title=p.pinned?'Unpin phrase':'Pin phrase';pin.onclick=()=>{p.pinned=!p.pinned;persist();renderPhrases();};d.appendChild(pin);const edit=document.createElement('button');edit.className='mini';edit.textContent='✎';edit.title='Put in text box';edit.onclick=()=>{textEl.value=p.text;textEl.focus();renderPredict();};d.appendChild(edit);const x=document.createElement('button');x.className='mini';x.textContent='🗑';x.title='Delete phrase';x.onclick=()=>{if(confirm(`Delete “${p.text}”?`)){S.phrases.splice(i,1);persist();renderPhrases();}};d.appendChild(x);el.appendChild(d);});}
+function renderPhrases(){refreshAssist();const el=document.getElementById('phraseList');el.innerHTML='';let entries=S.phrases.map((p,i)=>({p,i}));if(S.selectedCategory!=='All')entries=entries.filter(x=>x.p.category===S.selectedCategory);entries.sort((a,b)=>(+b.p.pinned-+a.p.pinned)||(b.p.useCount-a.p.useCount)||(a.i-b.i));if(!entries.length){el.innerHTML='<div class="empty">No phrases in this category yet.</div>';return;}entries.forEach(({p,i})=>{const d=document.createElement('div');d.className='item'+(p.pinned?' pinned':'');const speak=document.createElement('button');speak.className='txt';speak.textContent=p.text;speak.title='Tap to speak';speak.onclick=()=>say(p.text,{track:true,phraseIndex:i});d.appendChild(speak);const cat=document.createElement('button');cat.className='mini category';cat.textContent=p.category;cat.title='Change category';cat.onclick=()=>cycleCategory(p);d.appendChild(cat);const pin=document.createElement('button');pin.className='mini';pin.textContent=p.pinned?'★':'☆';pin.title=p.pinned?'Unpin phrase':'Pin phrase';pin.onclick=()=>{p.pinned=!p.pinned;persist();renderPhrases();};d.appendChild(pin);const edit=document.createElement('button');edit.className='mini';edit.textContent='✎';edit.title='Put in text box';edit.onclick=()=>{textEl.value=p.text;textEl.focus();renderPredict();};d.appendChild(edit);const x=document.createElement('button');x.className='mini';x.textContent='🗑';x.title='Delete phrase';x.onclick=()=>{if(confirm(`Delete “${p.text}”?`)){S.phrases.splice(i,1);persist();renderPhrases();}};d.appendChild(x);el.appendChild(d);});}
 function renderHistory(){const el=document.getElementById('historyList');el.innerHTML='';if(!S.history.length){el.innerHTML='<div class="empty">Everything you speak appears here for one-tap replay.</div>';return;}S.history.forEach(h=>{const d=document.createElement('div');d.className='item';const t=document.createElement('button');t.className='txt';t.textContent=h;t.onclick=()=>say(h,{track:false});d.appendChild(t);const e=document.createElement('button');e.className='mini';e.textContent='✎';e.title='Put in text box';e.onclick=()=>{textEl.value=h;textEl.focus();renderPredict();};d.appendChild(e);el.appendChild(d);});}
-document.getElementById('clearHistory').onclick=()=>{if(!S.history.length)return;if(confirm('Clear spoken history?')){S.history=[];persist();renderHistory();showStatus('History cleared');}};
+document.getElementById('clearHistory').onclick=()=>{if(!S.history.length)return;if(confirm('Clear spoken history?')){S.history=[];refreshAssist();persist();renderHistory();showStatus('History cleared');}};
 function bindSwitch(id,key,extra){const el=document.getElementById(id);el.checked=!!S[key];el.onchange=e=>{S[key]=e.target.checked;persist();if(extra)extra();};}
-function applySettings(){const rate=document.getElementById('rate'),pitch=document.getElementById('pitch');rate.value=S.rate;pitch.value=S.pitch;document.getElementById('rateVal').textContent=(+S.rate).toFixed(1)+'×';document.getElementById('pitchVal').textContent=(+S.pitch).toFixed(1);bindSwitch('enterSpeaks','enterSpeaks');bindSwitch('autoClear','autoClear');bindSwitch('predictOn','predictOn',renderPredict);bindSwitch('bigText','bigText',()=>{textEl.style.fontSize=S.bigText?'2.2rem':'';});textEl.style.fontSize=S.bigText?'2.2rem':'';document.getElementById('undoBtn').disabled=!S.lastCleared;}
+function applySettings(){
+  byId('shortcuts').value=S.shortcuts;
+  for(const id of ['complete','personal','cloud'])bindSwitch(id,id,refreshAssist);
+  const rate=document.getElementById('rate'),pitch=document.getElementById('pitch');rate.value=S.rate;pitch.value=S.pitch;document.getElementById('rateVal').textContent=(+S.rate).toFixed(1)+'×';document.getElementById('pitchVal').textContent=(+S.pitch).toFixed(1);bindSwitch('enterSpeaks','enterSpeaks');bindSwitch('autoClear','autoClear');bindSwitch('predictOn','predictOn',renderPredict);bindSwitch('bigText','bigText',()=>{textEl.style.fontSize=S.bigText?'2.2rem':'';});textEl.style.fontSize=S.bigText?'2.2rem':'';document.getElementById('undoBtn').disabled=!S.lastCleared;}
 document.getElementById('voiceSel').onchange=e=>{S.voiceURI=e.target.value;persist();};document.getElementById('rate').oninput=e=>{S.rate=+e.target.value;document.getElementById('rateVal').textContent=S.rate.toFixed(1)+'×';persist();};document.getElementById('pitch').oninput=e=>{S.pitch=+e.target.value;document.getElementById('pitchVal').textContent=S.pitch.toFixed(1);persist();};
-function exportBackup(){const payload={format:'speakeasy-aac',version:2,exportedAt:new Date().toISOString(),state:S};const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`speakeasy-backup-${new Date().toISOString().slice(0,10)}.json`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);showStatus('Backup exported');}
+function exportBackup(){const payload={format:'speakeasy-aac',version:3,exportedAt:new Date().toISOString(),state:S};const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`speakeasy-backup-${new Date().toISOString().slice(0,10)}.json`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);showStatus('Backup exported');}
 document.getElementById('exportBtn').onclick=exportBackup;document.getElementById('importBtn').onclick=()=>document.getElementById('importFile').click();
 document.getElementById('importFile').onchange=async e=>{const file=e.target.files&&e.target.files[0];if(!file)return;try{const data=JSON.parse(await file.text());const raw=data&&data.state?data.state:data;if(!raw||typeof raw!=='object'||!Array.isArray(raw.phrases))throw new Error('Invalid backup');if(!confirm('Import this backup and replace current SpeakEasy data?'))return;S=normalizeState(raw);localStorage.setItem(KEY,JSON.stringify(S));applySettings();renderCategories();renderPhrases();renderHistory();loadVoices();renderPredict();showStatus('Backup imported');}catch(err){alert('That file is not a valid SpeakEasy backup.');}finally{e.target.value='';}};
-document.getElementById('wipe').onclick=()=>{if(confirm('Erase learned words, history and saved phrases? Export a backup first if you may want them later.')){S=clone(DEFAULTS);localStorage.setItem(KEY,JSON.stringify(S));applySettings();renderCategories();renderPhrases();renderHistory();loadVoices();renderPredict();showStatus('SpeakEasy reset');}};
+document.getElementById('wipe').onclick=()=>{if(confirm('Erase shortcuts, learned words, history and saved phrases? Export a backup first if you may want them later.')){S=clone(DEFAULTS);localStorage.setItem(KEY,JSON.stringify(S));applySettings();renderCategories();renderPhrases();renderHistory();loadVoices();renderPredict();showStatus('SpeakEasy reset');}};
 selectTab(0);applySettings();renderCategories();renderPhrases();renderHistory();loadVoices();renderPredict();if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));}
 </script>
 </body>
